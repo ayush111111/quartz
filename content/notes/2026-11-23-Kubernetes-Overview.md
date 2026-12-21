@@ -1,9 +1,8 @@
 ---
-title: "ML/DevOps: Kubernetes Overview"
+title: "Kubernetes Overview"
 date: 2026-11-23
 tags:
   - kubernetes
-  - devops
   - system-design
   - notes
 ---
@@ -152,7 +151,7 @@ tags:
     - automatic PV creation - developer only creates the PVC, the PV automatically gets created - based on the PV, the storage is also given - storageClassName changes - check by whether the pod is running and has not errored ou
 - Horizontal pod autoscaler
   - automatically controls the replicas (and hence indirectly the pods)
-  - ![HPA metrics flow: pod to cadvisor to kubelet to metrics server to API server to hpa controller](images/kubernetes-hpa-1.png)
+  - ![[kubernetes-hpa-1.png|HPA metrics flow: pod to cadvisor to kubelet to metrics server to API server to hpa controller]]
   - cadvisor - gets stats from pods
   - metrics server - starts from all worker nodes - has usage of pods etc
     - lightweight, in memory - add to kubernetes manually, not present by default
@@ -162,6 +161,105 @@ tags:
   - metrics: type:Resource resource: target: type: Utilization averageUtilization: 50 -> triggers scaling
   - top or htop - cpu usage
   - ensure that after downscaling, averageUtilization is below the threshold, otherwise there is a loop of upscaling and downscaling
+
+## ArgoCD overview
+
+![[argocd-gitops-flow.png|GitOps flow: dev commits code to repo, GitHub Action builds and pushes image to registry and updates manifests, Argo CD detects the change and reconciles the cluster]]
+
+restrict cluster changes via PRs only, easy rollback, alignment with repo manifests
+
+- tag the container registry pushed images with the latest commits SHA
+- update a values.yaml file, and commit to repo (the github action commits to the repo)
+- argo cd picks this change up
+  - can be configured on the same cluster or a different cluster (as prod)
+  - argo cd ui params
+    - source: repoURL: "github.com/sample"
+    - targetRevision: HEAD
+    - destination: 'in-cluster'
+    - syncPolicy: syncOptions: CreateNamespace=true
+  - shows status OutOfSync with the HEAD
+
+## Terraform
+
+- declarative - describe the result, not the process
+- e,g create network server database
+  - configuration
+  - core - reads config and builds a plan
+    - read files, checks dependencies, reads state, asks providers about existing resources
+  - provider - talks to external api
+    - separate plugins - "terraform init"
+    - allows interop with diff cloud providers
+  - resource - represents one managed object
+    - an object managed by terraform e.g server, bucker,db, dns
+  - state - connects config to real objects
+    - mapping of objects stored in file terraform.tfstate
+    - terraform state list
+    - terraform state show __
+    - DO NOT COMMITT
+- .tf written in HCLanguage
+  - declare resource
+  - resource resource_type local_name { name=image_we_want} (params)
+- workflow
+  - write
+  - plan
+  - apply
+- the loop
+  - config - state - provider - plan - apply - config
+- commands - terraform init,fmt(format),validate,plan,apply, destroy
+- outputs.tf - generated after apply - read by terraform output _
+- terraform reads all .td files in the
+- directory
+- terraform vs shell script -tf describes and remembers their identities-
+- tf for the cluster and helm for app releases an
+- DO NOT
+  - casually use apply,
+  - edit state files,
+  - make manual dashboard changes - create drifts, would be reversed by the next apply
+  - use one state for everything (creates a large failure boundary),
+  - using large modules - unnecessary resources created
+  - assume a successful plan gaurantees a successful apply -
+
+## Ray
+
+- tasks
+  - arbitrary python functions
+  - run asyncly on separate workers, on a ray cluster node
+- actors
+  - tasks::functions, actors::classes
+  - stateful worker
+- objects
+  - remote objects stored in a ray cluster
+- drivers
+  - the "main" equiv - runs ray.init()
+- jobs
+  - collection of tasks, objects and actors originating from the same driver and runtime
+- methods
+  - init
+  - @ray.remote - decorator specifying a python function to be executed as a task (remote funciton) or actor (remote class)
+  - .remote()
+    - postfix the remote functions and classes
+    - remote ops are async
+  - ray.put()
+    - put object in the in-mem object store
+  - ray.get()
+    - get a remote object from the object store by specifying the reference
+  - Ray cluster components
+    - ![[ray-cluster-components.png|Ray cluster: head node with driver, worker, raylet (scheduler, object store) and GCS; worker nodes with workers and raylet]]
+    - GCS - metadata, global state
+    - scheduler - task,actor distribution
+    - head node
+    - worker node
+    - raylet - manages shared resources, shared among all concurrently running jobs
+  - with ray on kubernetes - deployment, scaling, fault tolerance, load balancing, resource alloc flexibility - is easy
+  - KubeRay operatory uses kubernetes custom resource definition (CRDs) to manage ray resources
+    - RayCluster - manages autoscaling
+    - RayJob - one time job
+    - RayService - creates a raycluster but deploys a rayServe application on it
+  - inference
+    - load model in init to cache it since it is heavy
+    - to maximise gpu util, do inference in batches, use the ray api "map_batches" that accepts user defined functions - it is a lazy operation - not run until consumed by iter_batches() and take_batch()
+
+[Primer on Distributed Parallel Processing with Ray using KubeRay - DEV Community](https://dev.to/infracloud/primer-on-distributed-parallel-processing-with-ray-using-kuberay-3i31)
 
 ## Redis basics
 
